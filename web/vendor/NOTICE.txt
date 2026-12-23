@@ -1,0 +1,5 @@
+Plotly.js basic v3.0.1
+Source: https://cdn.plot.ly/plotly-basic-3.0.1.min.js
+Project: https://github.com/plotly/plotly.js
+Copyright (c) Plotly, Inc. All rights reserved.
+Distributed under the MIT license. The bundled file retains its license header.

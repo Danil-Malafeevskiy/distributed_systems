@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#162239">
+  <title>SpreadLab · Лаборатория распространения</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%2314b8a6'/%3E%3Cpath d='M10 28L20 10l10 18M14 21h12' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/vendor/plotly.min.js"></script>
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/" aria-label="SpreadLab"><span class="brand-mark">S<span>•</span></span><span>SpreadLab<span class="brand-sub">DISTRIBUTED SYSTEMS LAB</span></span></a>
+  <nav aria-label="Разделы">
+    <button class="nav-tab active" data-tab="experiment">Эксперимент</button>
+    <button class="nav-tab" data-tab="comparison">Сравнение</button>
+    <button class="nav-tab" data-tab="history">Результаты</button>
+    <button class="nav-tab" data-tab="method">Методика</button>
+  </nav>
+  <div class="connection"><span id="connection-dot" class="dot"></span><span id="connection-label">Подключение…</span></div>
+</header>
+<div id="notice" role="status" class="notice" hidden></div>
+<div class="workspace">
+  <aside class="sidebar">
+    <div class="section-label">КОНФИГУРАЦИЯ СЕТИ</div>
+    <form id="run-form">
+      <label for="algorithm">Алгоритм распространения</label>
+      <select id="algorithm" name="algorithm">
+        <option value="gossip_push">Gossip push</option>
+        <option value="gossip_push_pull">Gossip push-pull</option>
+        <option value="unicast">Singlecast / unicast</option>
+        <option value="multicast">Multicast по дереву</option>
+        <option value="flooding">Broadcast / flooding</option>
+      </select>
+      <p class="field-hint" id="algorithm-hint"></p>
+      <label for="node-count">Участники <span id="pool-count" class="label-detail">пул: 0</span></label>
+      <input id="node-count" type="number" min="2" max="500" value="200" required>
+      <div class="field-row">
+        <div><label for="loss">Потери, %</label><input id="loss" type="number" min="0" max="100" value="0" required></div>
+        <div><label for="failure">Отказы, %</label><input id="failure" type="number" min="0" max="90" value="0" required></div>
+      </div>
+      <div class="field-row">
+        <div><label for="duration">Окно, с</label><input id="duration" type="number" min="0.2" max="300" step="0.1" value="10" required></div>
+        <div><label for="seed">Seed</label><input id="seed" type="number" min="0" max="2147483647" value="1" required></div>
+      </div>
+      <details class="advanced">
+        <summary>Параметры передачи</summary>
+        <label>Добавленная задержка, мс</label>
+        <div class="field-row"><input id="delay-min" aria-label="Минимальная задержка" type="number" min="0" max="2000" value="20" required><input id="delay-max" aria-label="Максимальная задержка" type="number" min="0" max="2000" value="80" required></div>
+        <label for="send-rate">Отправок на узел в секунду</label><input id="send-rate" type="number" min="1" max="10000" value="100" required>
+        <div class="field-row"><div><label for="fanout">Gossip fanout</label><input id="fanout" type="number" min="1" max="100" value="3" required></div><div><label for="interval">Интервал, мс</label><input id="interval" type="number" min="10" max="10000" value="200" required></div></div>
+        <div id="group-field" hidden><label for="recipients">Группа multicast</label><input id="recipients" placeholder="Все; или ID: 1, 2, 3"><p class="field-hint">Источник — узел 0. ID получателей через запятую.</p></div>
+      </details>
+      <button id="start-run" class="button primary" type="submit" disabled><span>▶</span> Запустить эксперимент</button>
+      <button id="stop" class="button danger" type="button" hidden>Остановить</button>
+    </form>
+    <div class="sidebar-divider"></div>
+    <div class="section-label">СЕРИЯ ИЗМЕРЕНИЙ</div>
+    <p class="field-hint">Все 5 алгоритмов. Размер сети, потери и отказы меняются по одному.</p>
+    <label for="profile">Профиль исследования</label>
+    <select id="profile"><option value="quick">Быстрый · 3 повтора</option><option value="full">Полный · 30 повторов</option></select>
+    <p class="field-hint" id="series-estimate">105 прогонов по 10 секунд + подготовка.</p>
+    <button id="start-series" class="button secondary" disabled>Запустить серию ↗</button>
+    <div class="sidebar-footer"><span class="tiny-dot"></span> UDP · Docker · один физический хост</div>
+  </aside>
+  <main>
+    <section id="tab-experiment" class="tab-panel">
+      <div class="page-heading"><div><div class="eyebrow">НАБЛЮДЕНИЕ ЗА РАСПРОСТРАНЕНИЕМ</div><h1>Одно обновление. Сотни узлов.</h1><p>Исследуйте, как информация достигает участников сети.</p></div><span class="status-pill" id="run-status">Готов к запуску</span></div>
+      <div class="metric-grid">
+        <article class="metric"><span class="metric-label">ОХВАТ ПОЛУЧАТЕЛЕЙ</span><strong id="metric-coverage">—<small>%</small></strong><span id="metric-delivered" class="metric-detail">Ожидание эксперимента</span><div class="mini-progress"><span id="coverage-bar"></span></div></article>
+        <article class="metric"><span class="metric-label">ВРЕМЯ ДО 90%</span><strong id="metric-t90">—</strong><span class="metric-detail">От начала распространения</span></article>
+        <article class="metric"><span class="metric-label">ВРЕМЯ ДО 99%</span><strong id="metric-t99">—</strong><span class="metric-detail">Работающие получатели</span></article>
+        <article class="metric"><span class="metric-label">ПОПЫТКИ ПЕРЕДАЧИ</span><strong id="metric-messages">—</strong><span id="metric-loss" class="metric-detail">Включая служебные сообщения</span></article>
+      </div>
+      <article class="card network-card">
+        <div class="card-heading"><div><h2>Состояние сети</h2><p id="network-subtitle">Выберите параметры и запустите эксперимент</p></div><button id="live-view" class="button secondary compact" hidden>К текущему</button><span class="mono" id="clock">0.00 с</span></div>
+        <div class="canvas-wrap"><canvas id="network" aria-label="Состояния узлов сети"></canvas><div id="node-tooltip" class="node-tooltip" hidden></div><div class="canvas-watermark">SPREAD / OBSERVE / COMPARE</div></div>
+        <div class="network-footer"><div class="legend"><span><i class="swatch source"></i>Источник</span><span><i class="swatch updated"></i>Получил</span><span><i class="swatch waiting"></i>Ожидает</span><span><i class="swatch failed"></i>Отказ</span><span><i class="swatch outside"></i>Вне группы</span></div><span id="network-counter" class="muted">0 узлов</span></div>
+        <div id="replay-controls" class="replay-controls" hidden><button id="replay-play" class="icon-button" aria-label="Воспроизвести">▶</button><input id="replay-seek" type="range" min="0" max="1000" value="1000" aria-label="Позиция воспроизведения"><select id="replay-speed" aria-label="Скорость воспроизведения"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select><span class="field-hint">Повтор первых доставок</span></div>
+      </article>
+      <article class="card"><div class="card-heading"><div><h2>Кривая распространения</h2><p>Доля работающих получателей, получивших обновление</p></div><span class="chart-tag">COVERAGE / TIME</span></div><div id="coverage-chart" class="coverage-chart"></div></article>
+    </section>
+    <section id="tab-comparison" class="tab-panel" hidden>
+      <div class="page-heading"><div><div class="eyebrow">ПОВТОРЯЕМЫЕ ЭКСПЕРИМЕНТЫ</div><h1>Сравнение алгоритмов</h1><p>Скорость, надёжность и стоимость распространения.</p></div></div>
+      <article class="card series-banner"><div><h2 id="series-title">Серия ещё не запущена</h2><p id="series-progress-text">Запустите серию в левой панели или откройте сохранённую.</p></div><div class="series-progress"><span id="series-progress-bar"></span></div><div id="series-downloads" class="download-links" hidden></div></article>
+      <div id="comparison-empty" class="empty-state"><span class="empty-symbol">↗</span><h2>От наблюдения к исследованию</h2><p>Серия проверит все алгоритмы в одинаковых условиях.<br>Графики появятся по мере завершения прогонов.</p></div>
+      <div id="comparison-results" hidden><div class="comparison-grid"><article class="card"><h2>Итоговый охват</h2><div id="compare-coverage" class="comparison-chart"></div></article><article class="card"><h2>Время до 90%</h2><div id="compare-latency" class="comparison-chart"></div></article><article class="card"><h2>Вероятность достичь 90%</h2><div id="compare-success" class="comparison-chart"></div></article><article class="card"><h2>Попытки передачи</h2><div id="compare-traffic" class="comparison-chart"></div></article></div><article class="card"><h2>Сводные результаты</h2><p class="muted">Медиана и межквартильный интервал. Время — среди запусков, достигших порога.</p><div class="table-scroll"><table><thead><tr><th>Условие</th><th>Алгоритм</th><th>Охват</th><th>t90, мс</th><th>Достигли t90</th><th>Сообщения</th><th>Ошибки / отмены</th></tr></thead><tbody id="summary-rows"></tbody></table></div></article></div>
+    </section>
+    <section id="tab-history" class="tab-panel" hidden><div class="page-heading"><div><div class="eyebrow">ЖУРНАЛ ЛАБОРАТОРИИ</div><h1>Сохранённые результаты</h1><p>Откройте эксперимент для повторного воспроизведения.</p></div><button id="refresh-history" class="button secondary compact">Обновить</button></div><article class="card"><h2>Серии</h2><div id="series-history" class="history-list"></div></article><article class="card"><h2>Последние 100 экспериментов</h2><div id="run-history" class="history-list"></div></article></section>
+    <section id="tab-method" class="tab-panel" hidden><div class="page-heading"><div><div class="eyebrow">КАК УСТРОЕН СТЕНД</div><h1>Методика исследования</h1><p>Явные условия — основа сравнения.</p></div></div><article class="card prose"><h2>Что моделируется</h2><p>Один сервер получил новую конфигурацию. Остальные должны получить её по выбранному алгоритму. Узлы — самостоятельные процессы в Docker-контейнерах; сообщения между ними действительно проходят по UDP. Каждый участник знает адреса остальных. Список сохраняет отказавшие узлы.</p><h2>Пять конкретных реализаций</h2><dl><dt>Singlecast / unicast</dt><dd>Источник один раз отправляет обновление каждому адресату.</dd><dt>Multicast</dt><dd>Фиксированное дерево с четырьмя потомками. В основных сравнениях группа включает всю сеть; отдельную группу можно указать в параметрах.</dd><dt>Broadcast / flooding</dt><dd>Каждый узел пересылает первое полученное обновление всем, кроме себя и непосредственного отправителя. Повторы не пересылаются.</dd><dt>Gossip push</dt><dd>Обновлённые узлы выбирают случайных адресатов и периодически посылают им конфигурацию.</dd><dt>Gossip push-pull</dt><dd>Все узлы инициируют обмены. Запрос и ответ содержат текущую версию и известную конфигурацию; обе стороны сохраняют более новую версию.</dd></dl><h2>Сеть и отказы</h2><p>Ограничение скорости действует на все пакеты алгоритма. Каждая попытка передачи может быть отброшена с заданной вероятностью. Успешная отправка откладывается на случайную добавленную задержку. Эти свойства задаются приложением; реальная задержка ОС и Docker добавляется к ним.</p><p>Перед стартом останавливается floor(p × (N − 1)) контейнеров, выбранных по seed. Источник исправен. Остановленные узлы восстанавливаются после прогона. Недоступные потомки в дереве остаются работающими получателями и учитываются как недостигнутые.</p><h2>Что означают метрики</h2><p>Охват считается среди исправных адресатов, исключая источник. Время измеряется узлами монотонными часами от фактического появления конфигурации у источника. «Не достигнут» означает, что порог не был достигнут за заданное окно. Потеря управляющего соединения исправного узла делает прогон ошибочным.</p><p>Попытки включают программно потерянные сообщения. «Отправлено» — пакеты, переданные UDP-сокету; доставка в отказавший контейнер не гарантируется. «Не отправлено к дедлайну» включает передачи с незавершившейся задержкой; очередь сверх окна считается отдельно. Дубли — повторные доставки известной версии, включая обмены push-pull.</p><h2>Статистика и границы выводов</h2><p>Серия меняет по одному фактору. При N=200 исследуются размеры 100/150/200, потери 0/10/30% и отказы 0/10/30%. Общий базовый сценарий выполняется один раз на повтор. Порядок алгоритмов перемешивается; наборы отказавших узлов совпадают при одинаковых условиях и seed.</p><p>Медиана и квартильный разброс времени рассчитываются среди достигших порога запусков. Рядом показывается их доля. Ошибки инфраструктуры не превращаются в нулевой охват и исключаются из численных оценок. Все контейнеры делят ресурсы одного компьютера; seed не устраняет вариативность планировщика ОС.</p><div class="method-note">Анимация показывает первые доставки. Метрики учитывают все сообщения алгоритма. Воспроизведение не изменяет сохранённые результаты.</div><a href="/docs" target="_blank" rel="noopener">Открыть документацию API ↗</a></article></section>
+    <footer class="main-footer"><span>SpreadLab / Лабораторный проект</span><span>Измерения одного хоста · независимые узлы · явные условия</span></footer>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,51 @@
+name: distributed-lab
+
+services:
+  controller:
+    build: .
+    image: spreadlab:local
+    user: "${LAB_UID:-1000}:${LAB_GID:-1000}"
+    group_add:
+      - "${LAB_DOCKER_GID:-0}"
+    command: ["uvicorn", "spreadlab.server:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--timeout-graceful-shutdown", "60"]
+    environment:
+      LAB_PROJECT: distributed-lab
+      RESULTS_DIR: /results
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./results:/results
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks: [lab]
+    mem_limit: 768m
+    stop_grace_period: 70s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  node:
+    image: spreadlab:local
+    command: ["python", "-m", "spreadlab.node"]
+    environment:
+      CONTROLLER_URL: ws://controller:8000/internal/nodes
+    depends_on:
+      controller:
+        condition: service_healthy
+    networks: [lab]
+    cap_add: [NET_ADMIN]
+    mem_limit: 96m
+    stop_grace_period: 2s
+    logging:
+      options:
+        max-size: "1m"
+        max-file: "1"
+
+networks:
+  lab:
+    driver: bridge
